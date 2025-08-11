@@ -1,0 +1,6 @@
+{
+    "files.associations": {
+        "memory_types.h": "c",
+        "memory_portable.h": "c"
+    }
+}
