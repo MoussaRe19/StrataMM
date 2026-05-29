@@ -1,128 +1,251 @@
-### **✨ StrataMM – Tiered Handle-Based Memory Manager with Defragmentation**
+# StrataMM
 
-**StrataMM** is a memory manager written in C, designed as an educational project to explore advanced memory allocation techniques. This project represents my initial steps into building a robust memory management system that I intend to use as the default allocator for my future work.
+**StrataMM** is an experimental handle-based memory manager written in C.
 
-**StrataMM** features:
+I started this project during the summer of 2025 as a low-level systems programming exercise to better understand how allocators, relocation, fragmentation, and memory abstraction layers work internally.
 
-  - 🔒 **Safe, handle-based memory access**: It avoids the use of raw pointers to prevent common memory-related bugs.
-  - ⚙️ **Tiered allocation pools**: Memory is managed in pools of different sizes (e.g., TINY, SMALL) for efficient allocation.
-  - 🧹 **In-pool defragmentation**: A defragmentation system is included to consolidate free memory within pools.
-  - 📈 **Dynamic pool expansion**: Pools can grow as needed to accommodate more allocations.
-  - 🧵 **Modular and configurable architecture**: The system is designed to be easily adapted and extended.
-  - 💡 **Fallback to `malloc()`**: When internal pools are full, it can fall back to the system's `malloc` as a last resort.
+The original goal was not to compete with production allocators like jemalloc or mimalloc, but to explore ideas such as:
 
------
+* handle-based memory access
+* relocatable allocations
+* pool-based allocation strategies
+* in-pool defragmentation
+* allocator extensibility
+* memory tracking and statistics
 
-### **⚠️ Development and Licensing Notice**
+Over time the project evolved into a modular allocator architecture that I plan to continue experimenting with in future systems projects.
 
-This project is currently a work in progress and has not yet been formally released. Its efficiency has not been proven or benchmarked. While it is completely free to use, it does not currently have a formal license. Any user should be aware of its developmental status and use it accordingly.
+---
 
------
+# Why Handles Instead of Raw Pointers?
 
-### **📁 Project Structure**
+The central idea behind StrataMM is simple:
 
-```
-stratamm/
-├── CMakeLists.txt         # Build config
-├── README.md              # Project overview
-├── example_usage.c        # Usage demo
-├── include/
-│   └── strata/
-│       ├── memory_manager.h         # Public API
-│       └── internal/
-│           ├── memory_internal.h
-│           └── memory_constants.h
-├── src/
-│   └── strata/
-│       ├── advanced/                # Extended APIs
-│       ├── core/                    # Handle logic
-│       ├── debug/                   # Logging/asserts
-│       ├── optimization/            # Inline/flags
-│       ├── pools/                   # Tiered pool logic
-│       ├── profiling/               # Performance hooks
-│       ├── regions/                 # Memory regions
-│       ├── stats/                   # Tracking & metrics
-│       ├── threading/               # Optional threading
-│       └── utils/                   # Helpers & alignment
-├── build/                 # CMake build output
-└── tests/                 # Unit tests
-```
+Instead of exposing raw pointers directly to the user, the allocator returns a `MEM_HANDLE`.
 
------
+That handle internally maps to a memory block managed by the allocator.
 
-### **🚀 Features**
+This makes it possible to:
 
-  - **Handle-based abstraction**: Memory is accessed via handles, allowing for relocatable and safe memory management.
-  - **Tiered pools**: Efficiently uses memory by allocating from pools optimized for different sizes.
-  - **Defragmentation**: Actively compacts fragmented memory within pools to free up space.
-  - **Pool expansion**: Pools can expand dynamically to meet growing memory needs.
-  - **Thread-safe (optional)**: The architecture supports optional threading capabilities.
-  - **Fallback mode**: Can use the system's `malloc` if all other options are exhausted.
+* move allocations during defragmentation
+* reorganize memory pools
+* track allocations centrally
+* avoid some categories of invalid pointer usage
+* experiment with relocatable memory systems
 
------
-
-### **📄 Quick API**
+Example:
 
 ```c
 MEM_HANDLE h = MEM_MALLOC(128);
-void* ptr = MEM_DEREFERENCE(h);
-MEM_FREE(h);
 
-MEM_HANDLE resized = MEM_REALLOC(h, 256);
+void* ptr = MEM_DEREFERENCE(h);
+
+MEM_FREE(h);
 ```
 
-**⚠️ Important:** Dereferenced pointers are temporary. You must re-dereference a handle after any memory operation that could cause relocation (e.g., `MEM_REALLOC`, `MEM_FREE`).
+After relocation-sensitive operations, pointers obtained from a handle should be considered temporary and re-acquired when needed.
 
------
+---
 
-### **⚙️ Build**
+# Current Features
+
+## Tiered Allocation Pools
+
+The allocator separates allocations into multiple pool classes depending on allocation size.
+
+Current design includes concepts similar to:
+
+* tiny allocations
+* small allocations
+* medium allocations
+* large allocation fallback paths
+
+This reduces fragmentation and improves locality compared to a single generic pool.
+
+---
+
+## In-Pool Defragmentation
+
+StrataMM includes an experimental defragmentation mechanism capable of compacting allocations inside pools.
+
+Because allocations are referenced through handles rather than raw pointers, blocks can be relocated internally without invalidating the external handle.
+
+This was one of the main ideas I wanted to experiment with while building the project.
+
+---
+
+## Dynamic Pool Expansion
+
+Pools are capable of growing when memory demand increases.
+
+The allocator attempts multiple recovery/allocation strategies before failing:
+
+1. allocate from preferred pool
+2. reuse freed blocks
+3. defragment the pool
+4. expand pool capacity
+5. escalate to larger pools
+6. fallback to system allocator
+
+---
+
+## Modular Architecture
+
+The codebase is intentionally split into independent subsystems to make experimentation easier.
+
+Some modules are still incomplete or heavily changing.
+
+Areas currently explored include:
+
+* statistics collection
+* profiling hooks
+* optional threading support
+* debugging utilities
+* region abstractions
+* allocation policies
+
+---
+
+# Project Structure
+
+```text
+stratamm/
+├── CMakeLists.txt
+├── README.md
+├── example_usage.c
+│
+├── include/
+│   └── strata/
+│       ├── memory_manager.h
+│       └── internal/
+│           ├── memory_internal.h
+│           └── memory_constants.h
+│
+├── src/
+│   └── strata/
+│       ├── advanced/
+│       ├── core/
+│       ├── debug/
+│       ├── optimization/
+│       ├── pools/
+│       ├── profiling/
+│       ├── regions/
+│       ├── stats/
+│       ├── threading/
+│       └── utils/
+│
+├── tests/
+└── build/
+```
+
+---
+
+# Build
 
 ```bash
-mkdir build && cd build
+mkdir build
+cd build
+
 cmake ..
 make
 ```
 
------
+---
 
-### **🧪 Example**
+# Example
 
 ```c
-#include <strata/memory_manager.h>
-#include <string.h>
 #include <stdio.h>
+#include <string.h>
 
-int main() {
+#include <strata/memory_manager.h>
+
+int main(void)
+{
     MEM_HANDLE h = MEM_MALLOC(128);
-    if (h == INVALID_HANDLE) return 1;
 
-    void* ptr = MEM_DEREFERENCE(h);
-    if (!ptr) { MEM_FREE(h); return 1; }
+    if (h == INVALID_HANDLE)
+        return 1;
 
-    memcpy(ptr, "Hello, Strata!", 15);
-    printf("%s\n", (char*)ptr);
+    char* ptr = MEM_DEREFERENCE(h);
+
+    if (!ptr)
+    {
+        MEM_FREE(h);
+        return 1;
+    }
+
+    strcpy(ptr, "Hello from StrataMM");
+
+    printf("%s\n", ptr);
 
     MEM_FREE(h);
+
     return 0;
 }
 ```
 
------
+---
 
-### **🧠 Memory Model**
+# Design Notes
 
-The core principle is a multi-layered approach:
+This project is primarily educational and experimental.
 
-* **`MEM_HANDLE`** → An internal table maps each handle to a physical memory block.
-* **Block migration** is possible without invalidating the handle, ensuring safe and relocatable memory access.
-* The system prioritizes **preferred pools per size**, then **defragments**, **expands pools if enabled**, **escalates to larger tiers**, and finally **falls back to `malloc()`** as a last resort.
+A lot of the implementation decisions were made to explore allocator architecture rather than maximize benchmark performance.
 
------
+Some parts of the allocator are intentionally over-engineered because the project was also used as a way to study:
 
-### **📬 Contribute**
+* low-level memory systems
+* fragmentation behavior
+* allocator metadata design
+* relocation strategies
+* systems architecture in C
 
-This is an open-source project. Your contributions are welcome\!
+---
 
-  - Open issues to report bugs or suggest features.
-  - Submit pull requests for bug fixes or new functionality.
-  - Share ideas and feedback to help improve the design.
+# Current State
+
+StrataMM is still under active development.
+
+Things that are incomplete or subject to change:
+
+* API stability
+* thread safety guarantees
+* allocator policies
+* benchmarking
+* fragmentation heuristics
+* profiling systems
+* documentation
+
+At the moment there are no guarantees regarding performance, portability, or production readiness.
+
+---
+
+# Future Ideas
+
+Some ideas I may continue exploring:
+
+* lock-free allocation paths
+* slab allocators
+* NUMA-aware pools
+* memory arenas
+* page-level allocators
+* custom virtual memory backends
+* allocation tracing visualizers
+* allocator benchmarking suite
+
+---
+
+# License
+
+No formal license yet.
+
+For now the project is public mainly for learning, experimentation, and discussion purposes.
+
+---
+
+# Contributing
+
+Suggestions, discussions, and pull requests are always welcome.
+
+This project is still evolving, so feedback about allocator design, architecture, fragmentation handling, or systems programming in general is appreciated.
